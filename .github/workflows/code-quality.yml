@@ -1,0 +1,55 @@
+name: Code Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+defaults:
+  run:
+    working-directory: statamic-flipbook
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    name: Pint and PHPStan (level 8)
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: statamic-flipbook
+
+      # base-flipbook is private: check it out next to the package, on the branch with the same
+      # name if it exists (pull requests across both repositories), otherwise main. Requires a
+      # token with read access to mindtwo/base-flipbook in the secret MINDTWO_PACKAGES_TOKEN as
+      # long as the repository is private.
+      - name: Resolve base-flipbook branch
+        id: base
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.MINDTWO_PACKAGES_TOKEN || github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads "https://x-access-token:${GH_TOKEN}@github.com/mindtwo/base-flipbook.git" "$BRANCH" >/dev/null 2>&1; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          repository: mindtwo/base-flipbook
+          ref: ${{ steps.base.outputs.ref }}
+          token: ${{ secrets.MINDTWO_PACKAGES_TOKEN || github.token }}
+          path: base-flipbook
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - run: composer update --no-interaction --no-progress
+
+      - run: vendor/bin/pint --test
+
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G

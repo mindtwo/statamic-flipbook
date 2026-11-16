@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Mindtwo\Flipbook\Poppler;
+use Mindtwo\Flipbook\Statamic\FlipbookManager;
+use Mindtwo\Flipbook\Statamic\Jobs\GenerateFlipbook;
+
+function manager(): FlipbookManager
+{
+    return app(FlipbookManager::class);
+}
+
+function requirePoppler(): void
+{
+    if (! (new Poppler)->available()) {
+        test()->markTestSkipped('poppler-utils are not installed.');
+    }
+}
+
+it('queues a conversion when a pdf is uploaded', function () {
+    Queue::fake();
+
+    $asset = uploadPdf();
+
+    Queue::assertPushed(GenerateFlipbook::class, fn (GenerateFlipbook $job) => $job->assetId === 'uploads::magazine.pdf');
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::QUEUED);
+});
+
+it('ignores other file types and containers that are not configured', function () {
+    Queue::fake();
+    config(['flipbook.containers' => ['downloads']]);
+
+    uploadPdf();
+
+    Queue::assertNotPushed(GenerateFlipbook::class);
+});
+
+it('does not convert again when only metadata changes', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+
+    $asset->set('alt', 'Magazin')->save();
+
+    Queue::assertPushed(GenerateFlipbook::class, 1);
+});
+
+it('converts the pdf and publishes the build', function () {
+    requirePoppler();
+
+    $asset = uploadPdf();
+    $status = manager()->status($asset);
+    $published = manager()->published($asset);
+
+    expect($status['state'])->toBe(FlipbookManager::READY)
+        ->and($status['pages'])->toBe(3)
+        ->and($status['tagged'])->toBeFalse()
+        ->and($published['manifest']->pageCount())->toBe(3)
+        ->and($published['manifest']->title)->toBe('magazine')
+        ->and(Storage::disk('public')->allFiles(manager()->dir($asset)))->toHaveCount(3 * 2 + 2);
+});
+
+it('keeps only the newest build after a new conversion', function () {
+    requirePoppler();
+
+    $asset = uploadPdf();
+    $first = manager()->status($asset)['active'];
+
+    manager()->dispatch($asset, force: true);
+    $second = manager()->status($asset)['active'];
+
+    expect($second)->not->toBe($first)
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([manager()->dir($asset).'/'.$second]);
+});
+
+it('keeps the published edition when a conversion fails', function () {
+    requirePoppler();
+
+    $asset = uploadPdf();
+    $active = manager()->status($asset)['active'];
+
+    config(['flipbook.max_pages' => 1]);
+    manager()->dispatch($asset, force: true);
+    $status = manager()->status($asset);
+
+    expect($status['state'])->toBe(FlipbookManager::FAILED)
+        ->and($status['error'])->toContain('limit is 1')
+        ->and($status['active'])->toBe($active)
+        ->and(manager()->published($asset))->not->toBeNull();
+});
+
+it('removes the generated pages when the pdf is deleted', function () {
+    requirePoppler();
+
+    $asset = uploadPdf();
+    expect(Storage::disk('public')->exists(manager()->dir($asset).'/status.json'))->toBeTrue();
+
+    $asset->delete();
+
+    expect(Storage::disk('public')->exists(manager()->dir($asset)))->toBeFalse();
+});
+
+it('renders the viewer with text version and download', function () {
+    requirePoppler();
+
+    uploadPdf();
+    $html = renderFlipbook(['src' => 'uploads::magazine.pdf', 'title' => 'Ausgabe 01']);
+
+    expect($html)
+        ->toContain('class="mt-flipbook"')
+        ->toContain('data-title="Ausgabe 01"')
+        ->toContain('data-pdf="/uploads/magazine.pdf"')
+        ->toContain('<article data-page="2">')
+        ->toContain('Zweiter Absatz')
+        ->toContain('vendor/flipbook/flipbook.js');
+});
+
+it('renders without download link when disabled', function () {
+    requirePoppler();
+
+    uploadPdf();
+    $html = renderFlipbook(['src' => 'uploads::magazine.pdf', 'download' => false]);
+
+    expect($html)->toContain('data-flipbook-src')->not->toContain('data-pdf=');
+});
+
+it('shows a placeholder with the pdf link while the conversion is queued', function () {
+    Queue::fake();
+
+    uploadPdf();
+    $html = renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    expect($html)->toContain('mt-flipbook--placeholder')
+        ->toContain('href="/uploads/magazine.pdf"')
+        ->not->toContain('data-flipbook-src');
+});
+
+it('renders nothing for missing or non-pdf assets', function () {
+    expect(renderFlipbook(['src' => 'uploads::missing.pdf']))->toBe('');
+});
+
+it('provides the flipbook fieldset', function () {
+    $fieldset = Statamic\Facades\Fieldset::find('flipbook::flipbook');
+
+    expect($fieldset)->not->toBeNull()
+        ->and($fieldset->fields()->all()->keys()->all())->toBe(['pdf', 'title', 'show_download']);
+});
+
+it('adds the viewer assets only once per request', function () {
+    Queue::fake();
+    uploadPdf();
+
+    $first = renderFlipbook(['src' => 'uploads::magazine.pdf']);
+    $second = renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    expect($first)->toContain('flipbook.css')
+        ->and($second)->not->toContain('flipbook.css');
+});
+
+it('accepts the value of an assets field', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+
+    expect(renderFlipbook(['src' => collect([$asset])]))->toContain('mt-flipbook')
+        ->and(renderFlipbook(['src' => [$asset]]))->toContain('mt-flipbook');
+});

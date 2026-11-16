@@ -1,0 +1,9 @@
+{
+    "Flipbook": "Flipbook",
+    "Page-flip view of a PDF": "Blätteransicht eines PDFs",
+    "Upload or select a PDF. To publish a new edition, select another PDF here or use “Replace” on the file in the asset browser. The flipbook is created automatically.": "PDF hochladen oder auswählen. Für eine neue Ausgabe hier ein anderes PDF wählen oder in der Mediathek bei der Datei „Ersetzen“ nutzen. Die Blätteransicht entsteht automatisch.",
+    "Title": "Titel",
+    "Optional, shown above the flipbook. Empty = title or file name of the asset.": "Optional, wird über dem Flipbook angezeigt. Leer = Titel bzw. Dateiname aus der Mediathek.",
+    "Offer PDF download": "PDF-Download anbieten",
+    "Recommended: the download is the accessible alternative to the flipbook.": "Empfohlen: Der Download ist die barrierefreie Alternative zur Blätteransicht."
+}

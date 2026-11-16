@@ -1,0 +1,27 @@
+title: Flipbook
+fields:
+  -
+    handle: pdf
+    field:
+      type: assets
+      display: PDF
+      instructions: 'Upload or select a PDF. To publish a new edition, select another PDF here or use “Replace” on the file in the asset browser. The flipbook is created automatically.'
+      max_files: 1
+      mode: list
+      allow_uploads: true
+      validate:
+        - required
+        - 'mimes:pdf'
+  -
+    handle: title
+    field:
+      type: text
+      display: Title
+      instructions: 'Optional, shown above the flipbook. Empty = title or file name of the asset.'
+  -
+    handle: show_download
+    field:
+      type: toggle
+      display: 'Offer PDF download'
+      instructions: 'Recommended: the download is the accessible alternative to the flipbook.'
+      default: true
