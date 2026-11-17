@@ -115,10 +115,55 @@ class FlipbookManager
         return $status;
     }
 
-    /** Has the current file already been queued or converted? */
+    /**
+     * Has the current file already been queued or converted? A queued or running conversion that
+     * has not reported progress for longer than the job timeout counts as abandoned (worker killed,
+     * request timed out) and may be started again.
+     */
     public function isCurrent(Asset $asset): bool
     {
-        return ($this->status($asset)['version'] ?? null) === $this->fingerprint($asset);
+        $status = $this->status($asset);
+
+        return ($status['version'] ?? null) === $this->fingerprint($asset) && ! $this->isStale($status);
+    }
+
+    /**
+     * @param  array<string, mixed>  $status
+     */
+    public function isStale(array $status): bool
+    {
+        if (! in_array($status['state'] ?? null, [self::QUEUED, self::PROCESSING], true)) {
+            return false;
+        }
+
+        $updated = strtotime((string) ($status['updated_at'] ?? ''));
+
+        return $updated === false || $updated < now()->getTimestamp() - $this->staleAfter();
+    }
+
+    /** Seconds without progress after which a pending conversion counts as abandoned. */
+    public function staleAfter(): int
+    {
+        return max(60, (int) config('flipbook.timeout', 900));
+    }
+
+    /**
+     * Is the given conversion still the one the status expects? Outdated runs must not write.
+     * Reads the stored status every time, the answer changes while a conversion runs.
+     *
+     * @phpstan-impure
+     */
+    public function expects(Asset $asset, string $version): bool
+    {
+        return ($this->status($asset)['version'] ?? null) === $version && $this->fingerprint($asset) === $version;
+    }
+
+    /** Conversions on the "sync" driver run in the current request. */
+    public function runsInBackground(): bool
+    {
+        $connection = config('flipbook.queue_connection') ?: config('queue.default');
+
+        return config("queue.connections.{$connection}.driver") !== 'sync';
     }
 
     public function dispatch(Asset $asset, bool $force = false): void

@@ -32,8 +32,10 @@ class Flipbook extends Tags
             return '';
         }
 
-        // Self-healing: never converted, or the file changed without an event (e.g. deployment).
-        if ($this->manager->handles($asset) && ! $this->manager->isCurrent($asset)) {
+        // Self-healing: never converted, the file changed without an event (e.g. deployment) or a
+        // conversion was abandoned. Only with a real queue: on "sync" it would run inside this
+        // visitor's request; uploads in the CP still convert there.
+        if ($this->manager->handles($asset) && $this->manager->runsInBackground() && ! $this->manager->isCurrent($asset)) {
             $this->manager->dispatch($asset);
         }
 

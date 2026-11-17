@@ -52,13 +52,35 @@ php artisan vendor:publish --tag=flipbook-config
 ### Queue
 
 A conversion takes about 1–2 seconds per page. With `QUEUE_CONNECTION=sync` the upload in the CP
-waits for it. Run a worker in production (Forge: daemon):
+waits for it, and the frontend never starts a conversion. Run a worker in production (Forge: daemon):
 
 ```bash
 php artisan queue:work --timeout=900
 ```
 
-`FLIPBOOK_QUEUE=flipbooks` moves conversions to a queue of their own.
+Laravel retries a job once `retry_after` of its connection has passed, and it must be a few
+seconds longer than `--timeout`. The default is 90 seconds, so raise it for the connection the
+conversions run on, e.g. a connection of its own in `config/queue.php`:
+
+```php
+'flipbooks' => [
+    'driver' => 'database', // or redis
+    'queue' => 'flipbooks',
+    'retry_after' => 960,
+],
+```
+
+```dotenv
+FLIPBOOK_QUEUE_CONNECTION=flipbooks
+FLIPBOOK_QUEUE=flipbooks
+```
+
+```bash
+php artisan queue:work flipbooks --queue=flipbooks --timeout=900
+```
+
+A conversion that was killed is marked as failed. One that reports no progress for longer than
+`timeout` counts as abandoned and is started again the next time the flipbook is shown.
 
 ## Usage
 

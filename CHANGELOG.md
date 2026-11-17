@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Uploading, replacing (*Reupload*, *Replace*) or changing a PDF asset queues a conversion; deleting it removes the generated pages. Metadata changes do not trigger a conversion.
 - Builds are versioned: the previous edition stays online until the new conversion is complete, older builds are removed afterwards.
+- Robust conversions: a killed job is marked as failed, a conversion without progress for longer than `timeout` is started again, and a run for an outdated file never replaces a newer edition. The frontend only starts conversions on a real queue, never on `sync`.
 - Tag `{{ flipbook }}` with `src`, `title`, `download`, `class` and `hash_key`; server-side text version, placeholder with PDF link while converting, assets once per request, self-healing when a file changed without an event.
 - Fieldset `flipbook::flipbook` (PDF, title, download toggle) to import into Bard or Replicator sets.
 - CP utility **Utilities → Flipbooks**: status, progress, errors, hint for untagged PDFs, regenerate.

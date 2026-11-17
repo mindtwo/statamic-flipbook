@@ -166,3 +166,49 @@ it('accepts the value of an assets field', function () {
     expect(renderFlipbook(['src' => collect([$asset])]))->toContain('mt-flipbook')
         ->and(renderFlipbook(['src' => [$asset]]))->toContain('mt-flipbook');
 });
+
+it('marks a killed conversion as failed', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+
+    (new GenerateFlipbook($asset->id(), manager()->fingerprint($asset)))->failed(null);
+
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::FAILED)
+        ->and(manager()->status($asset)['error'])->toBe('The conversion was aborted.');
+});
+
+it('starts an abandoned conversion again', function () {
+    Queue::fake();
+    config(['queue.default' => 'database']);
+    $asset = uploadPdf();
+
+    expect(manager()->isCurrent($asset))->toBeTrue();
+
+    $this->travel(manager()->staleAfter() + 1)->seconds();
+    renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    expect(manager()->isCurrent($asset))->toBeTrue();
+    Queue::assertPushed(GenerateFlipbook::class, 2);
+});
+
+it('does not start conversions from the frontend on the sync queue', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+    Storage::disk('public')->deleteDirectory(manager()->dir($asset));
+
+    renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    Queue::assertPushed(GenerateFlipbook::class, 1);
+});
+
+it('never lets an outdated run replace a newer edition', function () {
+    requirePoppler();
+    $asset = uploadPdf();
+    $active = manager()->status($asset)['active'];
+
+    // A run for an older version of the file finishes after the current one.
+    (new GenerateFlipbook($asset->id(), 'outdated00'))->handle(manager());
+
+    expect(manager()->status($asset)['active'])->toBe($active)
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([manager()->dir($asset).'/'.$active]);
+});
