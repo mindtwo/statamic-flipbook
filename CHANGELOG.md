@@ -16,4 +16,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tag `{{ flipbook }}` with `src`, `title`, `download`, `class` and `hash_key`; server-side text version, placeholder with PDF link while converting, assets once per request, self-healing for PDFs that were never converted (e.g. uploaded before the addon was installed) and for abandoned conversions.
 - Fieldset `flipbook::flipbook` (PDF, title, download toggle) to import into Bard or Replicator sets.
 - CP utility **Utilities → Flipbooks**: status, progress, errors, hint for untagged PDFs, regenerate.
+- Viewer assets are republished automatically whenever Composer runs `statamic:install`.
 - English and German interface.

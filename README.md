@@ -27,8 +27,8 @@ Yumpu or Issuu without ads, third-party trackers or a foreign domain. Built on
 Requirements: Statamic 5 or 6, PHP 8.2+ with GD, poppler-utils on the server
 (`sudo apt install poppler-utils`, macOS: `brew install poppler`).
 
-Until the packages are published on Packagist, add the repositories to the project's
-`composer.json` first:
+Until the packages are published on Packagist and tagged, add the repositories to the project's
+`composer.json` and require the development versions of both:
 
 ```json
 "repositories": [
@@ -38,13 +38,18 @@ Until the packages are published on Packagist, add the repositories to the proje
 ```
 
 ```bash
-composer require mindtwo/statamic-flipbook
-php artisan vendor:publish --tag=flipbook-assets --force
+composer require mindtwo/statamic-flipbook:@dev mindtwo/base-flipbook:@dev
 php artisan storage:link
 ```
 
-Republish the assets after every update, e.g. in the deploy script. To change defaults (asset
-containers, image widths, page limit, queue), publish the config:
+Once 1.0.0 is tagged, `composer require mindtwo/statamic-flipbook` is enough.
+
+The viewer assets are published to `public/vendor/flipbook` whenever Composer runs
+`php artisan statamic:install` (`post-autoload-dump` of every Statamic site), so they stay in sync
+with each update. Without that script, run
+`php artisan vendor:publish --tag=flipbook-assets --force` after every update.
+
+To change defaults (asset containers, image widths, page limit, queue), publish the config:
 
 ```bash
 php artisan vendor:publish --tag=flipbook-config
@@ -62,9 +67,10 @@ daemon):
 php artisan queue:work --timeout=900
 ```
 
-Laravel retries a job once `retry_after` of its connection has passed, and it must be a few
-seconds longer than `--timeout`. The default is 90 seconds, so raise it for the connection the
-conversions run on, e.g. a connection of its own in `config/queue.php`:
+The job's time limit is `timeout` from the flipbook config (900 seconds); it overrides the
+worker's `--timeout`. Laravel retries a job once `retry_after` of its connection has passed, so
+`retry_after` must be a few seconds longer than `timeout`. The default is 90 seconds, so raise it
+for the connection the conversions run on, e.g. a connection of its own in `config/queue.php`:
 
 ```php
 'flipbooks' => [

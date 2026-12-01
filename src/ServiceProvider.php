@@ -16,6 +16,7 @@ use Statamic\Events\AssetSaved;
 use Statamic\Events\AssetUploaded;
 use Statamic\Facades\Utility;
 use Statamic\Providers\AddonServiceProvider;
+use Statamic\Statamic;
 
 class ServiceProvider extends AddonServiceProvider
 {
@@ -58,6 +59,12 @@ class ServiceProvider extends AddonServiceProvider
 
         $this->publishes([__DIR__.'/../config/flipbook.php' => config_path('flipbook.php')], 'flipbook-config');
         $this->publishes([Assets::directory() => public_path('vendor/flipbook')], 'flipbook-assets');
+
+        // Statamic sites run statamic:install after every composer install and update, so the
+        // viewer assets always match the installed version of the core.
+        Statamic::afterInstalled(function ($command): void {
+            $command->call('vendor:publish', ['--tag' => 'flipbook-assets', '--force' => true]);
+        });
 
         Utility::extend(function (): void {
             Utility::register('flipbooks')

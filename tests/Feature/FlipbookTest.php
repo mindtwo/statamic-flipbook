@@ -570,3 +570,23 @@ it('regenerates a flipbook from the utility', function () {
         ->post(cp_route('utilities.flipbooks.regenerate'), ['asset' => 'uploads::missing.pdf'])
         ->assertNotFound();
 });
+
+it('republishes the viewer assets when composer runs statamic:install', function () {
+    $command = new class
+    {
+        /** @var list<array{string, array<string, mixed>}> */
+        public array $calls = [];
+
+        /** @param  array<string, mixed>  $arguments */
+        public function call(string $name, array $arguments = []): int
+        {
+            $this->calls[] = [$name, $arguments];
+
+            return 0;
+        }
+    };
+
+    Statamic\Statamic::runAfterInstalledCallbacks($command);
+
+    expect($command->calls)->toContain(['vendor:publish', ['--tag' => 'flipbook-assets', '--force' => true]]);
+});
