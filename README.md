@@ -124,11 +124,37 @@ The tag also works on its own:
 Styling: override the `--mt-flipbook-*` custom properties, see
 [base-flipbook](https://github.com/mindtwo/base-flipbook#styling).
 
+## Caching
+
+Every build has its own URL, and the tag writes it into the page. A new build goes live once it is
+complete; the previous one is kept until the next edition replaces it, so cached pages and open
+browser tabs keep working in between.
+
+- **Static caching**: when a build goes live, the addon applies the invalidation rules of the
+  asset's container, as Statamic does when an asset is saved. Add rules for the pages that show
+  flipbooks (or use `'rules' => 'all'`), otherwise such pages keep the previous edition until
+  they are invalidated otherwise. On Statamic 6, pages showing the placeholder are not cached.
+
+  ```php
+  // config/statamic/static_caching.php
+  'invalidation' => [
+      'rules' => [
+          'assets' => [
+              'assets' => ['urls' => ['/magazine', '/downloads/*']], // container handle
+          ],
+      ],
+  ],
+  ```
+
+- **Other caches** (`{{ cache }}`, CDN): listen to
+  `Mindtwo\Flipbook\Statamic\Events\FlipbookPublished` (`$event->asset`) and purge there, or
+  render the tag inside `{{ nocache }}`.
+
 ## Notes
 
 - Generated pages live on the `public` disk under `flipbooks/{key}/{build}/`. Every conversion
-  writes a new build; the active one is switched afterwards and older builds are deleted. Deleting
-  the PDF deletes its flipbook.
+  writes a new build; the active one is switched afterwards, the previous one is kept and older
+  builds are deleted. Deleting the PDF deletes its flipbook.
 - The text version is extracted automatically and depends on the PDF. Export PDFs as **PDF/UA**
   for full accessibility; the utility flags untagged files.
 - The PDF itself stays a regular public asset. Disabling the download only hides the link.

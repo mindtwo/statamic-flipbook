@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mindtwo\Flipbook\Poppler;
+use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
 use Mindtwo\Flipbook\Statamic\Jobs\GenerateFlipbook;
+use Statamic\StaticCaching\Invalidator;
 
 function manager(): FlipbookManager
 {
@@ -62,17 +65,56 @@ it('converts the pdf and publishes the build', function () {
         ->and(Storage::disk('public')->allFiles(manager()->dir($asset)))->toHaveCount(3 * 2 + 2);
 });
 
-it('keeps only the newest build after a new conversion', function () {
+it('keeps the previous build for cached pages and removes older ones', function () {
     requirePoppler();
 
     $asset = uploadPdf();
     $first = manager()->status($asset)['active'];
 
     manager()->dispatch($asset, force: true);
-    $second = manager()->status($asset)['active'];
+    $second = manager()->status($asset);
 
-    expect($second)->not->toBe($first)
-        ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([manager()->dir($asset).'/'.$second]);
+    expect($second['active'])->not->toBe($first)
+        ->and($second['previous'])->toBe($first)
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))
+        ->toEqualCanonicalizing([manager()->dir($asset).'/'.$first, manager()->dir($asset).'/'.$second['active']]);
+
+    manager()->dispatch($asset, force: true);
+    $third = manager()->status($asset);
+
+    expect($third['previous'])->toBe($second['active'])
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))
+        ->toEqualCanonicalizing([manager()->dir($asset).'/'.$second['active'], manager()->dir($asset).'/'.$third['active']]);
+});
+
+it('announces a published build', function () {
+    requirePoppler();
+    Event::fake([FlipbookPublished::class]);
+
+    $asset = uploadPdf();
+
+    Event::assertDispatched(FlipbookPublished::class, fn (FlipbookPublished $event) => $event->asset->id() === $asset->id());
+});
+
+it('invalidates the static cache once a build is published', function () {
+    requirePoppler();
+    config(['statamic.static_caching.strategy' => 'half']);
+
+    $this->mock(Invalidator::class)
+        ->shouldReceive('invalidate')
+        ->once()
+        ->withArgs(fn ($asset) => $asset->id() === 'uploads::magazine.pdf');
+
+    uploadPdf();
+});
+
+it('keeps pages with a placeholder out of the static cache', function () {
+    Queue::fake();
+    uploadPdf();
+
+    renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    expect(request()->attributes->get('statamic.static_caching.uncacheable'))->toBeTrue();
 });
 
 it('keeps the published edition when a conversion fails', function () {

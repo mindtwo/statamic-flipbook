@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Mindtwo\Flipbook\Statamic;
 
 use Mindtwo\Flipbook\Assets;
+use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\Http\Controllers\UtilityController;
 use Mindtwo\Flipbook\Statamic\Listeners\HandleAssetEvents;
+use Mindtwo\Flipbook\Statamic\Listeners\InvalidateStaticCache;
 use Mindtwo\Flipbook\Statamic\Tags\Flipbook;
 use Statamic\Events\AssetDeleted;
 use Statamic\Events\AssetReplaced;
@@ -37,6 +39,7 @@ class ServiceProvider extends AddonServiceProvider
         AssetReplaced::class => [HandleAssetEvents::class],
         AssetSaved::class => [HandleAssetEvents::class],
         AssetDeleted::class => [HandleAssetEvents::class],
+        FlipbookPublished::class => [InvalidateStaticCache::class],
     ];
 
     public function register(): void

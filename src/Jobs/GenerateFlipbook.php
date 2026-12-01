@@ -12,6 +12,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Mindtwo\Flipbook\Builder;
+use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
 use Statamic\Assets\Asset;
 use Statamic\Facades\Asset as AssetFacade;
@@ -97,18 +98,23 @@ class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
             $manager->writeStatus($asset, [
                 'state' => FlipbookManager::READY,
                 'active' => $build,
+                'previous' => $manager->status($asset)['active'] ?? null,
                 'pages' => $manifest->pageCount(),
                 'tagged' => $manifest->tagged,
                 'error' => null,
             ]);
-            $manager->pruneBuilds($asset, $build);
+            $manager->pruneBuilds($asset);
         } catch (Throwable $e) {
             $manager->disk()->deleteDirectory($target);
             $this->markFailed($manager, $e);
             report($e);
+
+            return;
         } finally {
             File::deleteDirectory($tmp);
         }
+
+        FlipbookPublished::dispatch($asset);
     }
 
     /** Called by the queue when the job was killed (timeout, worker crash) or could not run. */

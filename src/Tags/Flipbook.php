@@ -53,6 +53,11 @@ class Flipbook extends Tags
             'lang' => $lang,
         ];
 
+        if (! $published) {
+            // Keeps Statamic's static cache (Statamic 6) from storing the placeholder for good.
+            request()->attributes->set('statamic.static_caching.uncacheable', true);
+        }
+
         $html = $published
             ? Html::viewer($published['manifest'], $published['url'], $common + ['hash_key' => $this->params->get('hash_key')])
             : Html::placeholder($common + ['processing' => in_array($state, [FlipbookManager::QUEUED, FlipbookManager::PROCESSING], true)]);

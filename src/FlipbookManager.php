@@ -16,11 +16,12 @@ use Statamic\Facades\Asset as AssetFacade;
 /**
  * Storage and status of the flipbooks.
  *
- *   flipbooks/{key}/status.json            state, progress and the active build
+ *   flipbooks/{key}/status.json            state, progress, the active and the previous build
  *   flipbooks/{key}/{build}/flipbook.json
  *   flipbooks/{key}/{build}/pages/…
  *
- * A new build only becomes active once it is complete; the previous edition stays online until then.
+ * A new build only becomes active once it is complete; the previous edition stays online until then
+ * and is kept for one more edition, so cached pages that still point at it keep working.
  */
 class FlipbookManager
 {
@@ -209,11 +210,17 @@ class FlipbookManager
         $this->disk()->deleteDirectory($this->dir($asset));
     }
 
-    /** Removes every build except the given one. */
-    public function pruneBuilds(Asset $asset, string $keep): void
+    /**
+     * Removes every build except the active and the previous one. Pages cached before the switch
+     * and visitors who still have the page open keep loading the previous build.
+     */
+    public function pruneBuilds(Asset $asset): void
     {
+        $status = $this->status($asset);
+        $keep = array_filter([$status['active'] ?? null, $status['previous'] ?? null]);
+
         foreach ($this->disk()->directories($this->dir($asset)) as $dir) {
-            if (basename($dir) !== $keep) {
+            if (! in_array(basename($dir), $keep, true)) {
                 $this->disk()->deleteDirectory($dir);
             }
         }
