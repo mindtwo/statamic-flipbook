@@ -26,13 +26,13 @@ Yumpu or Issuu without ads, third-party trackers or a foreign domain. Built on
 Requirements: Statamic 5 or 6, PHP 8.2+ with GD, poppler-utils on the server
 (`sudo apt install poppler-utils`, macOS: `brew install poppler`).
 
-While the repositories are private, add them to the project's `composer.json` first
-(the developer's SSH key or a GitHub token needs read access):
+Until the packages are published on Packagist, add the repositories to the project's
+`composer.json` first:
 
 ```json
 "repositories": [
-    { "type": "vcs", "url": "git@github.com:mindtwo/base-flipbook.git" },
-    { "type": "vcs", "url": "git@github.com:mindtwo/statamic-flipbook.git" }
+    { "type": "vcs", "url": "https://github.com/mindtwo/base-flipbook" },
+    { "type": "vcs", "url": "https://github.com/mindtwo/statamic-flipbook" }
 ]
 ```
 
@@ -142,9 +142,8 @@ composer check   # pint --test, phpstan (level 8), pest
 
 Check out [`base-flipbook`](https://github.com/mindtwo/base-flipbook) next to this repository; the
 core resolves through the path repository `../base-flipbook`. CI checks it out the same way (branch
-of the same name if it exists, otherwise `main`); while the repository is private this needs the
-secret `MINDTWO_PACKAGES_TOKEN` with read access. Feature tests convert a sample PDF and are
-skipped without poppler-utils.
+of the same name if it exists, otherwise `main`). Feature tests convert a sample PDF and are skipped
+without poppler-utils.
 
 ## License
 
