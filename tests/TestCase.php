@@ -29,6 +29,7 @@ abstract class TestCase extends AddonTestCase
     {
         parent::getEnvironmentSetUp($app);
 
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('statamic.editions.pro', true);
         $app['config']->set('flipbook.widths', [200, 400]);
         $app['config']->set('queue.default', 'sync');

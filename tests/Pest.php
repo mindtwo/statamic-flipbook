@@ -5,19 +5,34 @@ declare(strict_types=1);
 use Illuminate\Http\UploadedFile;
 use Mindtwo\Flipbook\Statamic\Tests\TestCase;
 use Statamic\Contracts\Assets\Asset;
+use Statamic\Contracts\Auth\User;
 use Statamic\Facades\Asset as AssetFacade;
+use Statamic\Facades\User as UserFacade;
 
 uses(TestCase::class)->in('Feature');
 
 function uploadPdf(string $path = 'magazine.pdf', ?string $source = null): Asset
 {
-    $tmp = tempnam(sys_get_temp_dir(), 'pdf').'.pdf';
-    copy($source ?? __DIR__.'/__fixtures__/sample.pdf', $tmp);
+    return uploadFile($path, (string) file_get_contents($source ?? __DIR__.'/__fixtures__/sample.pdf'));
+}
+
+function uploadFile(string $path, string $contents): Asset
+{
+    $tmp = tempnam(sys_get_temp_dir(), 'upload').'.'.pathinfo($path, PATHINFO_EXTENSION);
+    file_put_contents($tmp, $contents);
 
     $asset = AssetFacade::make()->container('uploads')->path($path);
-    $asset->upload(new UploadedFile($tmp, basename($path), 'application/pdf', null, true));
+    $asset->upload(new UploadedFile($tmp, basename($path), null, null, true));
 
     return AssetFacade::find('uploads::'.$path);
+}
+
+function superUser(): User
+{
+    $user = UserFacade::make()->email('editor@example.com')->makeSuper();
+    $user->save();
+
+    return $user;
 }
 
 /**

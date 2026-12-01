@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Storage;
 use Mindtwo\Flipbook\Poppler;
 use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
+use Mindtwo\Flipbook\Statamic\Http\Controllers\UtilityController;
 use Mindtwo\Flipbook\Statamic\Jobs\GenerateFlipbook;
+use Statamic\Assets\ReplacementFile;
 use Statamic\StaticCaching\Invalidator;
 
 function manager(): FlipbookManager
@@ -33,12 +35,21 @@ it('queues a conversion when a pdf is uploaded', function () {
     expect(manager()->status($asset)['state'])->toBe(FlipbookManager::QUEUED);
 });
 
-it('ignores other file types and containers that are not configured', function () {
+it('ignores containers that are not configured', function () {
     Queue::fake();
     config(['flipbook.containers' => ['downloads']]);
 
     uploadPdf();
 
+    Queue::assertNotPushed(GenerateFlipbook::class);
+});
+
+it('ignores files that are not pdfs', function () {
+    Queue::fake();
+
+    $asset = uploadFile('notes.txt', 'Not a PDF');
+
+    expect(renderFlipbook(['src' => $asset->id()]))->toBe('');
     Queue::assertNotPushed(GenerateFlipbook::class);
 });
 
@@ -132,6 +143,25 @@ it('keeps the published edition when a conversion fails', function () {
         ->and($status['error'])->toContain('limit is 1')
         ->and($status['active'])->toBe($active)
         ->and(manager()->published($asset))->not->toBeNull();
+});
+
+it('keeps the previous edition online while a reuploaded pdf converts', function () {
+    requirePoppler();
+    $asset = uploadPdf();
+    $first = manager()->status($asset)['active'];
+
+    Queue::fake();
+    Storage::fake('local');
+    Storage::disk('local')->put('reupload/magazine.pdf', (string) file_get_contents(__DIR__.'/../__fixtures__/sample.pdf'));
+    $asset->reupload(new ReplacementFile('reupload/magazine.pdf'));
+
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::QUEUED)
+        ->and(manager()->published($asset)['url'])->toContain('/'.$first.'/');
+
+    Queue::pushed(GenerateFlipbook::class)->sole()->handle(manager());
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::READY, 'previous' => $first])
+        ->and(manager()->published($asset)['url'])->not->toContain('/'.$first.'/');
 });
 
 it('keeps the flipbook of the original when an asset is replaced', function () {
@@ -406,4 +436,39 @@ it('never lets an outdated run replace a newer edition', function () {
 
     expect(manager()->status($asset)['active'])->toBe($active)
         ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([manager()->dir($asset).'/'.$active]);
+});
+
+it('lists the flipbooks with their state in the utility', function () {
+    Queue::fake();
+    $current = uploadPdf('magazine.pdf');
+    manager()->writeStatus($current, ['state' => FlipbookManager::READY, 'pages' => 3]);
+    $changed = uploadPdf('catalogue.pdf');
+    manager()->writeStatus($changed, ['state' => FlipbookManager::READY, 'version' => 'changed000']);
+
+    $flipbooks = collect(app(UtilityController::class)->data()['flipbooks'])->keyBy('name');
+
+    expect($flipbooks['magazine.pdf'])->toMatchArray(['state' => 'ready', 'pages' => 3])
+        ->and($flipbooks['catalogue.pdf']['state'])->toBe('outdated');
+
+    $this->actingAs(superUser())
+        ->get(cp_route('utilities.flipbooks'))
+        ->assertOk()
+        ->assertSee('catalogue.pdf');
+});
+
+it('regenerates a flipbook from the utility', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+    $user = superUser();
+
+    $this->actingAs($user)
+        ->post(cp_route('utilities.flipbooks.regenerate'), ['asset' => $asset->id()])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    Queue::assertPushed(GenerateFlipbook::class, 2);
+
+    $this->actingAs($user)
+        ->post(cp_route('utilities.flipbooks.regenerate'), ['asset' => 'uploads::missing.pdf'])
+        ->assertNotFound();
 });
