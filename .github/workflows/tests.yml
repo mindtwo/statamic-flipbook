@@ -5,10 +5,6 @@ on:
     branches: [main]
   pull_request:
 
-defaults:
-  run:
-    working-directory: statamic-flipbook
-
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -27,28 +23,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: statamic-flipbook
-
-      # Check out base-flipbook next to the package, on the branch with the same name if it
-      # exists (pull requests across both repositories), otherwise main.
-      - name: Resolve base-flipbook branch
-        id: base
-        working-directory: .
-        env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/mindtwo/base-flipbook.git "$BRANCH" >/dev/null 2>&1; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=main" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/checkout@v4
-        with:
-          repository: mindtwo/base-flipbook
-          ref: ${{ steps.base.outputs.ref }}
-          path: base-flipbook
 
       - name: Install poppler-utils
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
@@ -58,6 +32,14 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: gd
           coverage: none
+
+      # The path repository ../base-flipbook only exists in the monorepo
+      # (mindtwo/flipbook.mindtwo.packages); standalone, the core comes from Packagist.
+      - name: Drop the monorepo path repository when building standalone
+        run: |
+          if [ ! -d ../base-flipbook ]; then
+            composer config --unset repositories.base-flipbook
+          fi
 
       - run: composer require "statamic/cms:${{ matrix.statamic }}" --no-update --no-interaction
 

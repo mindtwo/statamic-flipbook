@@ -27,22 +27,10 @@ Yumpu or Issuu without ads, third-party trackers or a foreign domain. Built on
 Requirements: Statamic 5 or 6, PHP 8.2+ with GD, poppler-utils on the server
 (`sudo apt install poppler-utils`, macOS: `brew install poppler`).
 
-Until the packages are published on Packagist and tagged, add the repositories to the project's
-`composer.json` and require the development versions of both:
-
-```json
-"repositories": [
-    { "type": "vcs", "url": "https://github.com/mindtwo/base-flipbook" },
-    { "type": "vcs", "url": "https://github.com/mindtwo/statamic-flipbook" }
-]
-```
-
 ```bash
-composer require mindtwo/statamic-flipbook:@dev mindtwo/base-flipbook:@dev
+composer require mindtwo/statamic-flipbook
 php artisan storage:link
 ```
-
-Once 1.0.0 is tagged, `composer require mindtwo/statamic-flipbook` is enough.
 
 The viewer assets are published to `public/vendor/flipbook` whenever Composer runs
 `php artisan statamic:install` (`post-autoload-dump` of every Statamic site), so they stay in sync
@@ -185,10 +173,10 @@ composer install
 composer check   # pint --test, phpstan (level 8), pest
 ```
 
-Check out [`base-flipbook`](https://github.com/mindtwo/base-flipbook) next to this repository; the
-core resolves through the path repository `../base-flipbook`. CI checks it out the same way (branch
-of the same name if it exists, otherwise `main`). Feature tests convert a sample PDF and are skipped
-without poppler-utils.
+Standalone, the core `mindtwo/base-flipbook` comes from Packagist; CI removes the path repository
+`base-flipbook` when `../base-flipbook` does not exist. To develop against unreleased core changes,
+work in the monorepo [`mindtwo/flipbook.mindtwo.packages`](https://github.com/mindtwo/flipbook.mindtwo.packages),
+where the core resolves through that path repository. Feature tests convert a sample PDF and are skipped without poppler-utils.
 
 ## License
 
