@@ -27,22 +27,18 @@ Yumpu or Issuu without ads, third-party trackers or a foreign domain. Built on
 Requirements: Statamic 5 or 6, PHP 8.2+ with GD, poppler-utils on the server
 (`sudo apt install poppler-utils`, macOS: `brew install poppler`).
 
-Until the packages are published on Packagist and tagged, add the repositories to the project's
-`composer.json` and require the development versions of both:
-
-```json
-"repositories": [
-    { "type": "vcs", "url": "https://github.com/mindtwo/base-flipbook" },
-    { "type": "vcs", "url": "https://github.com/mindtwo/statamic-flipbook" }
-]
-```
+The packages are private and installed through mindtwo's Private Packagist. Add the repository
+once (per project or with `--global`) and keep the credentials for `repo.packagist.com` in the
+Composer auth (`~/.composer/auth.json`, or `COMPOSER_AUTH` on servers and in CI):
 
 ```bash
-composer require mindtwo/statamic-flipbook:@dev mindtwo/base-flipbook:@dev
+composer config repositories.mindtwo composer https://repo.packagist.com/mindtwo/
+composer require mindtwo/statamic-flipbook
 php artisan storage:link
 ```
 
-Once 1.0.0 is tagged, `composer require mindtwo/statamic-flipbook` is enough.
+Until 1.0.0 is tagged, require the development versions instead:
+`composer require mindtwo/statamic-flipbook:@dev mindtwo/base-flipbook:@dev`.
 
 The viewer assets are published to `public/vendor/flipbook` whenever Composer runs
 `php artisan statamic:install` (`post-autoload-dump` of every Statamic site), so they stay in sync
@@ -187,7 +183,8 @@ composer check   # pint --test, phpstan (level 8), pest
 
 Check out [`base-flipbook`](https://github.com/mindtwo/base-flipbook) next to this repository; the
 core resolves through the path repository `../base-flipbook`. CI checks it out the same way (branch
-of the same name if it exists, otherwise `main`). Feature tests convert a sample PDF and are skipped
+of the same name if it exists, otherwise `main`); while the repositories are private this needs
+the organisation secret `MINDTWO_PACKAGES_TOKEN` with read access to `mindtwo/base-flipbook`. Feature tests convert a sample PDF and are skipped
 without poppler-utils.
 
 ## License
