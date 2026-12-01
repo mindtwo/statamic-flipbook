@@ -30,17 +30,15 @@ jobs:
         with:
           path: statamic-flipbook
 
-      # base-flipbook is private: check it out next to the package, on the branch with the same name
-      # if it exists (pull requests across both repositories), otherwise main. Needs the organisation
-      # secret MINDTWO_PACKAGES_TOKEN with read access to mindtwo/base-flipbook.
+      # Check out base-flipbook next to the package, on the branch with the same name if it
+      # exists (pull requests across both repositories), otherwise main.
       - name: Resolve base-flipbook branch
         id: base
         working-directory: .
         env:
-          GH_TOKEN: ${{ secrets.MINDTWO_PACKAGES_TOKEN || github.token }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          if gh api --silent "repos/mindtwo/base-flipbook/branches/${BRANCH}" >/dev/null 2>&1; then
+          if git ls-remote --exit-code --heads https://github.com/mindtwo/base-flipbook.git "$BRANCH" >/dev/null 2>&1; then
             echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
           else
             echo "ref=main" >> "$GITHUB_OUTPUT"
@@ -50,7 +48,6 @@ jobs:
         with:
           repository: mindtwo/base-flipbook
           ref: ${{ steps.base.outputs.ref }}
-          token: ${{ secrets.MINDTWO_PACKAGES_TOKEN || github.token }}
           path: base-flipbook
 
       - name: Install poppler-utils
