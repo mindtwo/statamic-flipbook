@@ -52,8 +52,11 @@ php artisan vendor:publish --tag=flipbook-config
 
 ### Queue
 
-A conversion takes about 1–2 seconds per page. With `QUEUE_CONNECTION=sync` the upload in the CP
-waits for it, and the frontend never starts a conversion. Run a worker in production (Forge: daemon):
+A conversion takes about 1–2 seconds per page. With `QUEUE_CONNECTION=sync` (local development)
+the upload in the CP waits for it: the addon raises PHP's `max_execution_time` to `timeout` for the
+conversion, but a proxy timeout (e.g. nginx `fastcgi_read_timeout`) can still cut off the request
+for long PDFs. The frontend never starts a conversion on `sync`. Run a worker in production (Forge:
+daemon):
 
 ```bash
 php artisan queue:work --timeout=900

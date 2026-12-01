@@ -8,6 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\File;
 use Mindtwo\Flipbook\Builder;
 use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
@@ -45,6 +46,8 @@ class GenerateFlipbook implements ShouldQueue
         if (! $manager->writeStatus($asset, ['state' => FlipbookManager::PROCESSING, 'progress' => 0], $this->run)) {
             return;
         }
+
+        $this->raiseTimeLimitOnSync();
 
         $tmp = $this->tmpDir($manager);
         $build = $this->run;
@@ -130,6 +133,19 @@ class GenerateFlipbook implements ShouldQueue
 
         if (($manager->status($this->assetId)['active'] ?? null) !== $this->run) {
             $manager->disk()->deleteDirectory($manager->dir($this->assetId).'/'.$this->run);
+        }
+    }
+
+    /**
+     * On the "sync" queue the conversion runs inside the upload request, whose max_execution_time
+     * (often 30 seconds) is far below what a long PDF takes. Workers enforce $timeout themselves.
+     */
+    private function raiseTimeLimitOnSync(): void
+    {
+        $limit = (int) ini_get('max_execution_time');
+
+        if ($this->job instanceof SyncJob && $limit > 0 && $limit < $this->timeout && function_exists('set_time_limit')) {
+            set_time_limit($this->timeout);
         }
     }
 

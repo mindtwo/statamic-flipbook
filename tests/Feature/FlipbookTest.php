@@ -374,6 +374,18 @@ it('keeps a published edition when its run is reported as failed afterwards', fu
         ->and(manager()->published($asset))->not->toBeNull();
 });
 
+it('raises the time limit for conversions on the sync queue', function () {
+    set_time_limit(30);
+
+    try {
+        uploadPdf();
+
+        expect(ini_get('max_execution_time'))->toBe('900');
+    } finally {
+        set_time_limit(0);
+    }
+});
+
 it('does not start conversions from the frontend on the sync queue', function () {
     Queue::fake();
     $asset = uploadPdf();
