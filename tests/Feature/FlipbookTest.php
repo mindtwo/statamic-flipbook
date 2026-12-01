@@ -199,6 +199,18 @@ it('renders the viewer with text version and download', function () {
         ->toContain('vendor/flipbook/flipbook.js');
 });
 
+it('shows the current title of the asset', function () {
+    requirePoppler();
+
+    $asset = uploadPdf();
+    expect(renderFlipbook(['src' => 'uploads::magazine.pdf']))->toContain('data-title="magazine"');
+
+    $asset->set('title', 'Spring 2026')->save();
+
+    expect(renderFlipbook(['src' => 'uploads::magazine.pdf']))->toContain('data-title="Spring 2026"')
+        ->and(renderFlipbook(['src' => 'uploads::magazine.pdf', 'title' => 'Issue 1']))->toContain('data-title="Issue 1"');
+});
+
 it('renders without download link when disabled', function () {
     requirePoppler();
 

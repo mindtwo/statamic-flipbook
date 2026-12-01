@@ -42,7 +42,8 @@ class Flipbook extends Tags
         $lang = (string) (Site::current()->locale() ?: app()->getLocale());
         $published = $this->manager->published($asset);
         $state = $this->manager->status($asset)['state'] ?? null;
-        $title = (string) ($this->params->get('title') ?: ($published['manifest']->title ?? null) ?: $asset->get('title') ?: $asset->filename());
+        // The manifest keeps the title of conversion time; title edits do not convert again.
+        $title = (string) ($this->params->get('title') ?: $asset->get('title') ?: ($published['manifest']->title ?? null) ?: $asset->filename());
         $download = $this->params->bool('download', true);
         $common = [
             'id' => 'flipbook-'.$this->manager->key($asset),
