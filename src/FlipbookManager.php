@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Mindtwo\Flipbook\Statamic;
 
+use Closure;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Mindtwo\Flipbook\Manifest;
 use Mindtwo\Flipbook\Options;
 use Mindtwo\Flipbook\Statamic\Jobs\GenerateFlipbook;
@@ -16,9 +19,9 @@ use Statamic\Facades\Asset as AssetFacade;
 /**
  * Storage and status of the flipbooks.
  *
- *   flipbooks/{key}/status.json            state, progress, the active and the previous build
- *   flipbooks/{key}/{build}/flipbook.json
- *   flipbooks/{key}/{build}/pages/…
+ *   flipbooks/{key}/status.json            state, progress, current run, active and previous build
+ *   flipbooks/{key}/{run}/flipbook.json    every run builds into a directory named after it
+ *   flipbooks/{key}/{run}/pages/…
  *
  * A new build only becomes active once it is complete; the previous edition stays online until then
  * and is kept for one more edition, so cached pages that still point at it keep working.
@@ -98,28 +101,44 @@ class FlipbookManager
     }
 
     /**
-     * @param  array<string, mixed>  $changes
-     * @return array<string, mixed>
+     * Merges changes into the stored status, under a lock so a conversion and a new dispatch never
+     * overwrite each other. With $run, only while that conversion is still the current one: a run
+     * that was superseded (file replaced, regenerated) must not write. A closure receives the
+     * stored status and returns the changes, or null to write nothing.
+     *
+     * @param  array<string, mixed>|Closure(array<string, mixed>): (array<string, mixed>|null)  $changes
      */
-    public function writeStatus(Asset|string $asset, array $changes): array
+    public function writeStatus(Asset|string $asset, array|Closure $changes, ?string $run = null): bool
     {
-        $status = array_merge($this->status($asset), $changes, [
-            'asset' => $asset instanceof Asset ? $asset->id() : $asset,
-            'updated_at' => now()->toIso8601String(),
-        ]);
+        return Cache::lock('flipbook:'.$this->key($asset), 10)->block(10, function () use ($asset, $changes, $run): bool {
+            $status = $this->status($asset);
 
-        $this->disk()->put(
-            $this->dir($asset).'/status.json',
-            (string) json_encode($status, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-        );
+            if ($run !== null && ($status['run'] ?? null) !== $run) {
+                return false;
+            }
 
-        return $status;
+            $changes = $changes instanceof Closure ? $changes($status) : $changes;
+
+            if ($changes === null) {
+                return false;
+            }
+
+            $status = array_merge($status, $changes, [
+                'asset' => $asset instanceof Asset ? $asset->id() : $asset,
+                'updated_at' => now()->toIso8601String(),
+            ]);
+
+            return $this->disk()->put(
+                $this->dir($asset).'/status.json',
+                (string) json_encode($status, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ) !== false;
+        });
     }
 
     /**
-     * Has the current file already been queued or converted? A queued or running conversion that
-     * has not reported progress for longer than the job timeout counts as abandoned (worker killed,
-     * request timed out) and may be started again.
+     * Has the current file already been queued or converted? A conversion that stopped reporting
+     * progress for longer than the job timeout counts as abandoned (worker killed, request timed
+     * out) and may be started again.
      */
     public function isCurrent(Asset $asset): bool
     {
@@ -133,7 +152,8 @@ class FlipbookManager
      */
     public function isStale(array $status): bool
     {
-        if (! in_array($status['state'] ?? null, [self::QUEUED, self::PROCESSING], true)) {
+        // A queued conversion waits for the worker, however long the queue is.
+        if (($status['state'] ?? null) !== self::PROCESSING) {
             return false;
         }
 
@@ -149,14 +169,14 @@ class FlipbookManager
     }
 
     /**
-     * Is the given conversion still the one the status expects? Outdated runs must not write.
-     * Reads the stored status every time, the answer changes while a conversion runs.
+     * Is the given conversion still the current one for this file? Every dispatch starts a run of
+     * its own, older runs stop. Reads the stored status every time, it changes while a run converts.
      *
      * @phpstan-impure
      */
-    public function expects(Asset $asset, string $version): bool
+    public function expects(Asset $asset, string $version, string $run): bool
     {
-        return ($this->status($asset)['version'] ?? null) === $version && $this->fingerprint($asset) === $version;
+        return ($this->status($asset)['run'] ?? null) === $run && $this->fingerprint($asset) === $version;
     }
 
     /** Conversions on the "sync" driver run in the current request. */
@@ -173,15 +193,19 @@ class FlipbookManager
             return;
         }
 
+        $version = $this->fingerprint($asset);
+        $run = Str::lower(Str::random(12));
+
         $this->writeStatus($asset, [
             'state' => self::QUEUED,
-            'version' => $this->fingerprint($asset),
+            'version' => $version,
+            'run' => $run,
             'progress' => 0,
             'total' => null,
             'error' => null,
         ]);
 
-        GenerateFlipbook::dispatch($asset->id(), $this->fingerprint($asset))
+        GenerateFlipbook::dispatch($asset->id(), $version, $run)
             ->onConnection(config('flipbook.queue_connection'))
             ->onQueue(config('flipbook.queue'));
     }
@@ -212,12 +236,13 @@ class FlipbookManager
 
     /**
      * Removes every build except the active and the previous one. Pages cached before the switch
-     * and visitors who still have the page open keep loading the previous build.
+     * and visitors who still have the page open keep loading the previous build. The build of the
+     * current run (named after it) may still be uploading.
      */
     public function pruneBuilds(Asset $asset): void
     {
         $status = $this->status($asset);
-        $keep = array_filter([$status['active'] ?? null, $status['previous'] ?? null]);
+        $keep = array_filter([$status['active'] ?? null, $status['previous'] ?? null, $status['run'] ?? null]);
 
         foreach ($this->disk()->directories($this->dir($asset)) as $dir) {
             if (! in_array(basename($dir), $keep, true)) {

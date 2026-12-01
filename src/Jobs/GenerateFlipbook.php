@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mindtwo\Flipbook\Statamic\Jobs;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -18,7 +17,11 @@ use Statamic\Assets\Asset;
 use Statamic\Facades\Asset as AssetFacade;
 use Throwable;
 
-class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
+/**
+ * One run converts one version of a file. Every dispatch starts a run of its own (see
+ * FlipbookManager::dispatch()); a run that was superseded in the meantime stops writing.
+ */
+class GenerateFlipbook implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
@@ -26,31 +29,26 @@ class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
 
     public int $timeout;
 
-    /** The uniqueness lock expires, so an abandoned run can be started again. */
-    public int $uniqueFor;
-
-    public function __construct(public string $assetId, public string $version)
+    public function __construct(public string $assetId, public string $version, public string $run)
     {
         $this->timeout = (int) config('flipbook.timeout', 900);
-        $this->uniqueFor = $this->timeout;
-    }
-
-    public function uniqueId(): string
-    {
-        return $this->assetId.'|'.$this->version;
     }
 
     public function handle(FlipbookManager $manager): void
     {
         $asset = AssetFacade::find($this->assetId);
 
-        // Deleted or replaced again in the meantime: this run is outdated.
-        if (! $asset instanceof Asset || ! $manager->expects($asset, $this->version)) {
+        // Deleted, replaced or regenerated in the meantime: this run is outdated.
+        if (! $asset instanceof Asset || ! $manager->expects($asset, $this->version, $this->run)) {
+            return;
+        }
+
+        if (! $manager->writeStatus($asset, ['state' => FlipbookManager::PROCESSING, 'progress' => 0], $this->run)) {
             return;
         }
 
         $tmp = storage_path('app/flipbook-tmp/'.Str::random(12));
-        $build = $this->version.'-'.Str::lower(Str::random(6));
+        $build = $this->run;
         $target = $manager->dir($asset).'/'.$build;
 
         try {
@@ -58,22 +56,18 @@ class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
             $pdf = $tmp.'/source.pdf';
             file_put_contents($pdf, $asset->stream());
 
-            $manager->writeStatus($asset, ['state' => FlipbookManager::PROCESSING, 'progress' => 0]);
-
             $title = (string) ($asset->get('title') ?: pathinfo((string) $asset->basename(), PATHINFO_FILENAME));
             $manifest = (new Builder($manager->options()))->build(
                 $pdf,
                 $tmp.'/out',
                 $title,
                 function (int $done, int $total) use ($manager, $asset): void {
-                    if ($manager->expects($asset, $this->version)) {
-                        $manager->writeStatus($asset, ['progress' => $done, 'total' => $total]);
-                    }
+                    $manager->writeStatus($asset, ['progress' => $done, 'total' => $total], $this->run);
                 },
             );
 
-            // The file was replaced while this run was converting: a newer run owns the status.
-            if (! $manager->expects($asset, $this->version)) {
+            // Replaced or regenerated while this run was converting: a newer run owns the status.
+            if (! $manager->expects($asset, $this->version, $this->run)) {
                 return;
             }
 
@@ -88,21 +82,23 @@ class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
                 fclose($stream);
             }
 
-            // Checked again right before switching, so an older run never replaces a newer edition.
-            if (! $manager->expects($asset, $this->version)) {
+            // Switches only while this run is still the current one, so an older run never
+            // replaces a newer edition.
+            $live = $manager->writeStatus($asset, fn (array $status): array => [
+                'state' => FlipbookManager::READY,
+                'active' => $build,
+                'previous' => $status['active'] ?? null,
+                'pages' => $manifest->pageCount(),
+                'tagged' => $manifest->tagged,
+                'error' => null,
+            ], $this->run);
+
+            if (! $live) {
                 $disk->deleteDirectory($target);
 
                 return;
             }
 
-            $manager->writeStatus($asset, [
-                'state' => FlipbookManager::READY,
-                'active' => $build,
-                'previous' => $manager->status($asset)['active'] ?? null,
-                'pages' => $manifest->pageCount(),
-                'tagged' => $manifest->tagged,
-                'error' => null,
-            ]);
             $manager->pruneBuilds($asset);
         } catch (Throwable $e) {
             $manager->disk()->deleteDirectory($target);
@@ -123,15 +119,12 @@ class GenerateFlipbook implements ShouldBeUnique, ShouldQueue
         $this->markFailed(app(FlipbookManager::class), $exception);
     }
 
+    /** Only for the current run, and never once this run has published its build. */
     private function markFailed(FlipbookManager $manager, ?Throwable $exception): void
     {
-        $asset = AssetFacade::find($this->assetId);
-
-        if ($asset instanceof Asset && $manager->expects($asset, $this->version)) {
-            $manager->writeStatus($asset, [
-                'state' => FlipbookManager::FAILED,
-                'error' => $exception?->getMessage() ?: 'The conversion was aborted.',
-            ]);
-        }
+        $manager->writeStatus($this->assetId, fn (array $status): ?array => ($status['state'] ?? null) === FlipbookManager::READY ? null : [
+            'state' => FlipbookManager::FAILED,
+            'error' => $exception?->getMessage() ?: 'The conversion was aborted.',
+        ], $this->run);
     }
 }

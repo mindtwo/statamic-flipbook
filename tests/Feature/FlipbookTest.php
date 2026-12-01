@@ -213,7 +213,7 @@ it('marks a killed conversion as failed', function () {
     Queue::fake();
     $asset = uploadPdf();
 
-    (new GenerateFlipbook($asset->id(), manager()->fingerprint($asset)))->failed(null);
+    Queue::pushed(GenerateFlipbook::class)->first()->failed(null);
 
     expect(manager()->status($asset)['state'])->toBe(FlipbookManager::FAILED)
         ->and(manager()->status($asset)['error'])->toBe('The conversion was aborted.');
@@ -223,6 +223,7 @@ it('starts an abandoned conversion again', function () {
     Queue::fake();
     config(['queue.default' => 'database']);
     $asset = uploadPdf();
+    manager()->writeStatus($asset, ['state' => FlipbookManager::PROCESSING]);
 
     expect(manager()->isCurrent($asset))->toBeTrue();
 
@@ -231,6 +232,75 @@ it('starts an abandoned conversion again', function () {
 
     expect(manager()->isCurrent($asset))->toBeTrue();
     Queue::assertPushed(GenerateFlipbook::class, 2);
+});
+
+it('does not queue a waiting conversion again', function () {
+    Queue::fake();
+    config(['queue.default' => 'database']);
+    $asset = uploadPdf();
+
+    $this->travel(manager()->staleAfter() + 1)->seconds();
+    renderFlipbook(['src' => 'uploads::magazine.pdf']);
+
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::QUEUED);
+    Queue::assertPushed(GenerateFlipbook::class, 1);
+});
+
+it('lets only the newest run publish when regenerated during a conversion', function () {
+    requirePoppler();
+    Queue::fake();
+    $asset = uploadPdf();
+    manager()->dispatch($asset, force: true);
+    [$first, $second] = Queue::pushed(GenerateFlipbook::class)->all();
+
+    $first->handle(manager());
+    $first->failed(new RuntimeException('late'));
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::QUEUED, 'run' => $second->run])
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([]);
+
+    $second->handle(manager());
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::READY, 'active' => $second->run]);
+});
+
+it('stops a run that was superseded while converting', function () {
+    requirePoppler();
+    Queue::fake();
+    $asset = uploadPdf();
+    $outdated = Queue::pushed(GenerateFlipbook::class)->first();
+
+    // Regenerate is clicked while the first page is being converted.
+    $manager = new class extends FlipbookManager
+    {
+        public ?Closure $onProgress = null;
+
+        public function writeStatus(Statamic\Assets\Asset|string $asset, array|Closure $changes, ?string $run = null): bool
+        {
+            if (is_array($changes) && isset($changes['total']) && $this->onProgress) {
+                ($this->onProgress)();
+                $this->onProgress = null;
+            }
+
+            return parent::writeStatus($asset, $changes, $run);
+        }
+    };
+    $manager->onProgress = fn () => manager()->dispatch($asset, force: true);
+
+    $outdated->handle($manager);
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::QUEUED, 'run' => Queue::pushed(GenerateFlipbook::class)->last()->run])
+        ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([]);
+});
+
+it('keeps a published edition when its run is reported as failed afterwards', function () {
+    requirePoppler();
+    $asset = uploadPdf();
+    $status = manager()->status($asset);
+
+    (new GenerateFlipbook($asset->id(), $status['version'], $status['run']))->failed(new RuntimeException('late'));
+
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::READY);
 });
 
 it('does not start conversions from the frontend on the sync queue', function () {
@@ -249,7 +319,7 @@ it('never lets an outdated run replace a newer edition', function () {
     $active = manager()->status($asset)['active'];
 
     // A run for an older version of the file finishes after the current one.
-    (new GenerateFlipbook($asset->id(), 'outdated00'))->handle(manager());
+    (new GenerateFlipbook($asset->id(), 'outdated00', 'outdatedrun0'))->handle(manager());
 
     expect(manager()->status($asset)['active'])->toBe($active)
         ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([manager()->dir($asset).'/'.$active]);
