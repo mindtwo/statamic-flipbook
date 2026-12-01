@@ -1,0 +1,90 @@
+{
+    "name": "mindtwo/statamic-flipbook",
+    "description": "Statamic addon that turns uploaded PDFs into self-hosted, accessible page-flip flipbooks. Editors upload or replace a PDF, the conversion runs in the background.",
+    "keywords": [
+        "mindtwo",
+        "statamic",
+        "statamic-addon",
+        "flipbook",
+        "pdf",
+        "accessibility"
+    ],
+    "homepage": "https://github.com/mindtwo/statamic-flipbook",
+    "license": "MIT",
+    "type": "statamic-addon",
+    "authors": [
+        {
+            "name": "mindtwo GmbH",
+            "email": "info@mindtwo.de",
+            "homepage": "https://www.mindtwo.de",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "mindtwo/base-flipbook": "^1.0",
+        "statamic/cms": "^5.0|^6.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.13",
+        "orchestra/testbench": "^9.0|^10.0|^11.0",
+        "pestphp/pest": "^2.34|^3.0|^4.0",
+        "phpstan/phpstan": "^1.11|^2.0"
+    },
+    "repositories": {
+        "base-flipbook": {
+            "type": "path",
+            "url": "../base-flipbook",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "mindtwo/base-flipbook": "1.0.0"
+                }
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Mindtwo\\Flipbook\\Statamic\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Mindtwo\\Flipbook\\Statamic\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "analyse": "vendor/bin/phpstan analyse --memory-limit=1G",
+        "format": "vendor/bin/pint",
+        "lint": "vendor/bin/pint --test",
+        "test": "vendor/bin/pest",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "pixelfear/composer-dist-plugin": true
+        }
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.x-dev"
+        },
+        "statamic": {
+            "name": "Flipbook",
+            "description": "Self-hosted page-flip flipbooks from PDFs, converted in the background."
+        },
+        "laravel": {
+            "providers": [
+                "Mindtwo\\Flipbook\\Statamic\\ServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

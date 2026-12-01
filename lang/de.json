@@ -1,0 +1,11 @@
+{
+    "Flipbook": "Flipbook",
+    "Upload or select a PDF; the flipbook is created automatically. For a new edition, use “Reupload” on the file in the asset browser: the URL stays the same and the previous edition stays online until the new one is ready.": "PDF hochladen oder auswählen, die Blätteransicht entsteht automatisch. Für eine neue Ausgabe in der Mediathek bei der Datei „Neu hochladen“ nutzen: Die URL bleibt gleich und die bisherige Ausgabe bleibt online, bis die neue fertig ist.",
+    "Title": "Titel",
+    "Optional, shown above the flipbook. Empty = title or file name of the asset.": "Optional, wird über dem Flipbook angezeigt. Leer = Titel bzw. Dateiname aus der Mediathek.",
+    "Offer PDF download": "PDF-Download anbieten",
+    "Recommended: the download is the accessible alternative to the flipbook.": "Empfohlen: Der Download ist die barrierefreie Alternative zur Blätteransicht.",
+    "The conversion was aborted.": "Die Umwandlung wurde abgebrochen.",
+    "The conversion failed unexpectedly. Details are in the application log.": "Die Umwandlung ist unerwartet fehlgeschlagen. Details stehen im Log der Anwendung.",
+    "The conversion could not be queued.": "Die Umwandlung konnte nicht in die Warteschlange gestellt werden."
+}

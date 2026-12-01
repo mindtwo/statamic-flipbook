@@ -1,0 +1,33 @@
+name: Code Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    name: Pint and PHPStan (level 8)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      # The path repository ../base-flipbook only exists in the monorepo
+      # (mindtwo/flipbook.mindtwo.packages); standalone, the core comes from Packagist.
+      - name: Drop the monorepo path repository when building standalone
+        run: |
+          if [ ! -d ../base-flipbook ]; then
+            composer config --unset repositories.base-flipbook
+          fi
+
+      - run: composer update --no-interaction --no-progress
+
+      - run: vendor/bin/pint --test
+
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
