@@ -133,6 +133,30 @@ it('keeps the published edition when a conversion fails', function () {
         ->and(manager()->published($asset))->not->toBeNull();
 });
 
+it('keeps the flipbook of the original when an asset is replaced', function () {
+    Queue::fake();
+    $original = uploadPdf('magazine.pdf');
+    $replacement = uploadPdf('magazine-02.pdf');
+
+    $replacement->replace($original);
+
+    expect(manager()->status($original)['state'])->toBe(FlipbookManager::QUEUED)
+        ->and(manager()->status($replacement)['state'])->toBe(FlipbookManager::QUEUED);
+    Queue::assertPushed(GenerateFlipbook::class, 2);
+});
+
+it('removes the flipbook of the original when it is deleted on replace', function () {
+    Queue::fake();
+    $original = uploadPdf('magazine.pdf');
+    $replacement = uploadPdf('magazine-02.pdf');
+
+    $replacement->replace($original, true);
+
+    expect(Storage::disk('public')->exists(manager()->dir($original)))->toBeFalse()
+        ->and(manager()->status($replacement)['state'])->toBe(FlipbookManager::QUEUED);
+    Queue::assertPushed(GenerateFlipbook::class, 2);
+});
+
 it('removes the generated pages when the pdf is deleted', function () {
     requirePoppler();
 

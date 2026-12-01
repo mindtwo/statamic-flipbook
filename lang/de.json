@@ -1,7 +1,7 @@
 {
     "Flipbook": "Flipbook",
     "Page-flip view of a PDF": "Blätteransicht eines PDFs",
-    "Upload or select a PDF. To publish a new edition, select another PDF here or use “Replace” on the file in the asset browser. The flipbook is created automatically.": "PDF hochladen oder auswählen. Für eine neue Ausgabe hier ein anderes PDF wählen oder in der Mediathek bei der Datei „Ersetzen“ nutzen. Die Blätteransicht entsteht automatisch.",
+    "Upload or select a PDF; the flipbook is created automatically. For a new edition, use “Reupload” on the file in the asset browser: the URL stays the same and the previous edition stays online until the new one is ready.": "PDF hochladen oder auswählen, die Blätteransicht entsteht automatisch. Für eine neue Ausgabe in der Mediathek bei der Datei „Neu hochladen“ nutzen: Die URL bleibt gleich und die bisherige Ausgabe bleibt online, bis die neue fertig ist.",
     "Title": "Titel",
     "Optional, shown above the flipbook. Empty = title or file name of the asset.": "Optional, wird über dem Flipbook angezeigt. Leer = Titel bzw. Dateiname aus der Mediathek.",
     "Offer PDF download": "PDF-Download anbieten",

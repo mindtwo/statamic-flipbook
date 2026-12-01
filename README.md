@@ -11,9 +11,10 @@ Yumpu or Issuu without ads, third-party trackers or a foreign domain. Built on
 
 - **No code for editors** — add the *Flipbook* set, upload a PDF, save. The conversion runs in
   the background.
-- **New editions without downtime** — *Replace* / *Reupload* in the asset browser (URL and
-  references stay the same) or select another PDF. Visitors see the previous edition until the
-  new one is complete.
+- **New editions without downtime** — *Reupload* the PDF in the asset browser: URL and references
+  stay the same, visitors see the previous edition until the new one is complete. *Replace* or
+  selecting another PDF points the content at a different file, which shows a placeholder with
+  the PDF link until its own conversion is done.
 - **CP utility** — **Utilities → Flipbooks** shows status, progress, errors and whether a PDF is
   tagged, and restarts a conversion.
 - **Accessible viewer** — keyboard control, live announcements, server-side text version (also for

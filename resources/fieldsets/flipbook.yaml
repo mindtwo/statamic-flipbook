@@ -5,7 +5,7 @@ fields:
     field:
       type: assets
       display: PDF
-      instructions: 'Upload or select a PDF. To publish a new edition, select another PDF here or use “Replace” on the file in the asset browser. The flipbook is created automatically.'
+      instructions: 'Upload or select a PDF; the flipbook is created automatically. For a new edition, use “Reupload” on the file in the asset browser: the URL stays the same and the previous edition stays online until the new one is ready.'
       max_files: 1
       mode: list
       allow_uploads: true

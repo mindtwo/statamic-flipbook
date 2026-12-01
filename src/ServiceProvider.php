@@ -11,7 +11,6 @@ use Mindtwo\Flipbook\Statamic\Listeners\HandleAssetEvents;
 use Mindtwo\Flipbook\Statamic\Listeners\InvalidateStaticCache;
 use Mindtwo\Flipbook\Statamic\Tags\Flipbook;
 use Statamic\Events\AssetDeleted;
-use Statamic\Events\AssetReplaced;
 use Statamic\Events\AssetReuploaded;
 use Statamic\Events\AssetSaved;
 use Statamic\Events\AssetUploaded;
@@ -36,7 +35,6 @@ class ServiceProvider extends AddonServiceProvider
     protected $listen = [
         AssetUploaded::class => [HandleAssetEvents::class],
         AssetReuploaded::class => [HandleAssetEvents::class],
-        AssetReplaced::class => [HandleAssetEvents::class],
         AssetSaved::class => [HandleAssetEvents::class],
         AssetDeleted::class => [HandleAssetEvents::class],
         FlipbookPublished::class => [InvalidateStaticCache::class],
