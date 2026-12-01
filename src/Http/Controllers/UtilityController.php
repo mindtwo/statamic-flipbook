@@ -27,7 +27,11 @@ class UtilityController extends CpController
                 $status = $manager->status($asset);
                 $state = $status['state'] ?? null;
 
-                if ($state === FlipbookManager::READY && ! $manager->isCurrent($asset, $status)) {
+                // A run without progress for longer than the timeout is dead; a changed file is
+                // only converted again by the frontend (with a worker) or with Regenerate.
+                if ($manager->isStale($status)) {
+                    $state = 'interrupted';
+                } elseif ($state === FlipbookManager::READY && ! $manager->isCurrent($asset, $status)) {
                     $state = 'outdated';
                 }
 
@@ -44,6 +48,7 @@ class UtilityController extends CpController
                     'error' => $status['error'] ?? null,
                 ];
             }),
+            'background' => $manager->runsInBackground(),
             'action' => cp_route('utilities.flipbooks.regenerate'),
             'tools_ok' => (new Poppler($manager->options()))->available(),
         ];

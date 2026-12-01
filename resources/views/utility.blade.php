@@ -51,7 +51,8 @@
                                 @case('ready') <span style="{{ $green }}">{{ __('flipbook::messages.ready') }}</span> @break
                                 @case('processing') <span style="{{ $amber }}">{{ __('flipbook::messages.processing', ['progress' => $fb['progress'], 'total' => $fb['total'] ?? '…']) }}</span> @break
                                 @case('queued') <span style="{{ $amber }}">{{ __('flipbook::messages.queued') }}</span> @break
-                                @case('outdated') <span style="{{ $amber }}">{{ __('flipbook::messages.outdated') }}</span> @break
+                                @case('outdated') <span style="{{ $amber }}">{{ __('flipbook::messages.outdated') }}</span><span style="{{ $hint }}">{{ __($background ? 'flipbook::messages.update_on_view' : 'flipbook::messages.update_manually') }}</span> @break
+                                @case('interrupted') <span style="{{ $red }}">{{ __('flipbook::messages.interrupted') }}</span><span style="{{ $hint }}">{{ __($background ? 'flipbook::messages.update_on_view' : 'flipbook::messages.update_manually') }}</span> @break
                                 @case('failed') <span style="{{ $red }}">{{ __('flipbook::messages.failed') }}</span><span style="{{ $hint }}color:#8a1c1c;opacity:1;">{{ __($fb['error']) }}</span> @break
                                 @default <span style="{{ $grey }}">{{ __('flipbook::messages.none') }}</span>
                             @endswitch

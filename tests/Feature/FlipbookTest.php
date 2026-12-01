@@ -535,6 +535,25 @@ it('lists the flipbooks with their state in the utility', function () {
         ->assertSee('catalogue.pdf');
 });
 
+it('shows interrupted conversions in the utility', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+    manager()->writeStatus($asset, ['state' => FlipbookManager::PROCESSING]);
+    $this->travel(manager()->staleAfter() + 1)->seconds();
+
+    expect(app(UtilityController::class)->data()['flipbooks']->first()['state'])->toBe('interrupted');
+
+    $this->actingAs(superUser())
+        ->get(cp_route('utilities.flipbooks'))
+        ->assertOk()
+        ->assertSee(__('flipbook::messages.interrupted'))
+        ->assertSee(__('flipbook::messages.update_manually'));
+});
+
+it('registers the utility with an icon on every Statamic version', function () {
+    expect(Statamic\Facades\Utility::find('flipbooks')?->icon())->toStartWith('<svg');
+});
+
 it('regenerates a flipbook from the utility', function () {
     Queue::fake();
     $asset = uploadPdf();

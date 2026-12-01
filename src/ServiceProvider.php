@@ -19,6 +19,9 @@ use Statamic\Providers\AddonServiceProvider;
 
 class ServiceProvider extends AddonServiceProvider
 {
+    /** An open book; Statamic 5 and 6 ship different icon sets, so it is inline. */
+    private const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7.5 4.5 3.5 4.5v14c4 0 6.5.5 8.5 2 2-1.5 4.5-2 8.5-2v-14c-4 0-6.5.5-8.5 2Z"/><path d="M12 6.5v14"/></svg>';
+
     /** Registered under "flipbook" below instead of the addon slug. */
     protected $config = false;
 
@@ -60,7 +63,7 @@ class ServiceProvider extends AddonServiceProvider
             Utility::register('flipbooks')
                 ->title(__('flipbook::messages.title'))
                 ->navTitle(__('flipbook::messages.title'))
-                ->icon('pdf')
+                ->icon(self::ICON)
                 ->description(__('flipbook::messages.description'))
                 ->view('flipbook::utility', fn ($request) => app(UtilityController::class)->data())
                 ->routes(function ($router): void {
