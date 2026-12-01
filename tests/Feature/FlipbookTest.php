@@ -204,6 +204,24 @@ it('converts a moved or renamed pdf again and removes the old pages', function (
     'moved' => [fn ($asset) => $asset->move('archive'), 'archive/magazine.pdf'],
 ]);
 
+it('keeps the new build live when removing old builds fails', function () {
+    requirePoppler();
+    Queue::fake();
+    $asset = uploadPdf();
+    $job = Queue::pushed(GenerateFlipbook::class)->sole();
+
+    $job->handle(new class extends FlipbookManager
+    {
+        public function pruneBuilds(Statamic\Assets\Asset $asset): void
+        {
+            throw new RuntimeException('Disk unavailable');
+        }
+    });
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::READY, 'active' => $job->run])
+        ->and(manager()->published($asset))->not->toBeNull();
+});
+
 it('removes the generated pages when the pdf is deleted', function () {
     requirePoppler();
 

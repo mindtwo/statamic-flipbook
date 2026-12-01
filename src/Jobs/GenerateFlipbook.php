@@ -105,8 +105,6 @@ class GenerateFlipbook implements ShouldQueue
 
                 return;
             }
-
-            $manager->pruneBuilds($asset);
         } catch (Throwable $e) {
             $manager->disk()->deleteDirectory($target);
             $this->markFailed($manager, $e);
@@ -116,6 +114,9 @@ class GenerateFlipbook implements ShouldQueue
         } finally {
             File::deleteDirectory($tmp);
         }
+
+        // The new build is live: a failing clean-up is reported, it must not take the build down.
+        rescue(fn () => $manager->pruneBuilds($asset));
 
         FlipbookPublished::dispatch($asset);
     }
