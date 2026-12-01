@@ -32,7 +32,21 @@ class HandleAssetEvents
 
         $asset = $event->asset;
 
-        if (! $asset instanceof Asset || ! $this->manager->handles($asset)) {
+        if (! $asset instanceof Asset) {
+            return;
+        }
+
+        // Moved or renamed: the flipbook belongs to the old ID. Its pages are removed, the asset is
+        // converted again under its new ID.
+        if ($event instanceof AssetSaved && $this->manager->isPdf($asset)) {
+            $original = $asset->getOriginal('path');
+
+            if (is_string($original) && $original !== $asset->path()) {
+                $this->manager->delete($asset->containerHandle().'::'.$original);
+            }
+        }
+
+        if (! $this->manager->handles($asset)) {
             return;
         }
 

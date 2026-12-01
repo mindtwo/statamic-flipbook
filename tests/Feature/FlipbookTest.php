@@ -157,6 +157,22 @@ it('removes the flipbook of the original when it is deleted on replace', functio
     Queue::assertPushed(GenerateFlipbook::class, 2);
 });
 
+it('converts a moved or renamed pdf again and removes the old pages', function (Closure $move, string $path) {
+    Queue::fake();
+    $asset = uploadPdf();
+    $old = manager()->dir($asset);
+
+    $move($asset);
+    $moved = Statamic\Facades\Asset::find('uploads::'.$path);
+
+    expect(Storage::disk('public')->exists($old))->toBeFalse()
+        ->and(manager()->status($moved)['state'])->toBe(FlipbookManager::QUEUED);
+    Queue::assertPushed(GenerateFlipbook::class, fn (GenerateFlipbook $job) => $job->assetId === 'uploads::'.$path);
+})->with([
+    'renamed' => [fn ($asset) => $asset->rename('magazine-renamed'), 'magazine-renamed.pdf'],
+    'moved' => [fn ($asset) => $asset->move('archive'), 'archive/magazine.pdf'],
+]);
+
 it('removes the generated pages when the pdf is deleted', function () {
     requirePoppler();
 
