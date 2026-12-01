@@ -9,7 +9,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Mindtwo\Flipbook\Builder;
 use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
@@ -47,14 +46,19 @@ class GenerateFlipbook implements ShouldQueue
             return;
         }
 
-        $tmp = storage_path('app/flipbook-tmp/'.Str::random(12));
+        $tmp = $this->tmpDir($manager);
         $build = $this->run;
         $target = $manager->dir($asset).'/'.$build;
 
         try {
             File::ensureDirectoryExists($tmp);
             $pdf = $tmp.'/source.pdf';
-            file_put_contents($pdf, $asset->stream());
+            $source = $asset->stream();
+            try {
+                file_put_contents($pdf, $source);
+            } finally {
+                fclose($source);
+            }
 
             $title = (string) ($asset->get('title') ?: pathinfo((string) $asset->basename(), PATHINFO_FILENAME));
             $manifest = (new Builder($manager->options()))->build(
@@ -113,10 +117,26 @@ class GenerateFlipbook implements ShouldQueue
         FlipbookPublished::dispatch($asset);
     }
 
-    /** Called by the queue when the job was killed (timeout, worker crash) or could not run. */
+    /**
+     * Called by the queue when the job was killed (timeout, worker crash) or could not run. A killed
+     * run skips its own clean-up, so the temporary files and the unfinished build go here.
+     */
     public function failed(?Throwable $exception): void
     {
-        $this->markFailed(app(FlipbookManager::class), $exception);
+        $manager = app(FlipbookManager::class);
+        $this->markFailed($manager, $exception);
+
+        File::deleteDirectory($this->tmpDir($manager));
+
+        if (($manager->status($this->assetId)['active'] ?? null) !== $this->run) {
+            $manager->disk()->deleteDirectory($manager->dir($this->assetId).'/'.$this->run);
+        }
+    }
+
+    /** Named after the run, so failed() finds it after the job was killed. */
+    private function tmpDir(FlipbookManager $manager): string
+    {
+        return storage_path('app/flipbook-tmp/'.$manager->key($this->assetId).'-'.$this->run);
     }
 
     /** Only for the current run, and never once this run has published its build. */

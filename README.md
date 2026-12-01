@@ -80,11 +80,12 @@ FLIPBOOK_QUEUE=flipbooks
 php artisan queue:work flipbooks --queue=flipbooks --timeout=900
 ```
 
-A conversion that was killed is marked as failed. One that reports no progress for longer than
-`timeout` counts as abandoned and is started again the next time the flipbook is shown. A queued
-conversion waits for the worker however long that takes; if the queue was cleared, use
-*Regenerate* in the utility. Every upload and every *Regenerate* starts a run of its own, an older
-run that is still converting stops and never replaces the newer edition.
+A conversion that was killed is marked as failed and its temporary files are removed. One that
+reports no progress for longer than `timeout` counts as abandoned and is started again the next
+time the flipbook is shown. A queued conversion waits for the worker however long that takes; if
+the queue was cleared, use *Regenerate* in the utility. Every upload and every *Regenerate* starts
+a run of its own, an older run that is still converting stops and never replaces the newer
+edition.
 
 ## Usage
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mindtwo\Flipbook\Poppler;
@@ -271,6 +272,23 @@ it('marks a killed conversion as failed', function () {
         ->and(manager()->status($asset)['error'])->toBe('The conversion was aborted.');
 });
 
+it('removes temporary files and the unfinished build of a killed conversion', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+    $job = Queue::pushed(GenerateFlipbook::class)->first();
+    $tmp = storage_path('app/flipbook-tmp/'.manager()->key($asset).'-'.$job->run);
+    $build = manager()->dir($asset).'/'.$job->run;
+    File::ensureDirectoryExists($tmp);
+    File::put($tmp.'/source.pdf', '%PDF');
+    Storage::disk('public')->put($build.'/pages/page-001-200.webp', 'webp');
+
+    $job->failed(null);
+
+    expect(File::exists($tmp))->toBeFalse()
+        ->and(Storage::disk('public')->exists($build))->toBeFalse()
+        ->and(manager()->status($asset)['state'])->toBe(FlipbookManager::FAILED);
+});
+
 it('starts an abandoned conversion again', function () {
     Queue::fake();
     config(['queue.default' => 'database']);
@@ -352,7 +370,8 @@ it('keeps a published edition when its run is reported as failed afterwards', fu
 
     (new GenerateFlipbook($asset->id(), $status['version'], $status['run']))->failed(new RuntimeException('late'));
 
-    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::READY);
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::READY)
+        ->and(manager()->published($asset))->not->toBeNull();
 });
 
 it('does not start conversions from the frontend on the sync queue', function () {
