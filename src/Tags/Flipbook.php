@@ -32,8 +32,9 @@ class Flipbook extends Tags
             return '';
         }
 
-        // Self-healing: never converted, the file changed without an event (e.g. deployment) or a
-        // conversion was abandoned. Only with a real queue: on "sync" it would run inside this
+        // Self-healing: never converted (e.g. the PDF existed before the addon), status lost or a
+        // conversion abandoned. A file replaced on disk keeps its cached meta, so it is noticed only
+        // after `php please assets:meta`. Only with a real queue: on "sync" it would run inside this
         // visitor's request; uploads in the CP still convert there.
         if ($this->manager->handles($asset) && $this->manager->runsInBackground() && ! $this->manager->isCurrent($asset)) {
             $this->manager->dispatch($asset);

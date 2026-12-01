@@ -164,6 +164,10 @@ browser tabs keep working in between.
   writes a new build; the active one is switched afterwards, the previous one is kept and older
   builds are deleted. Deleting the PDF deletes its flipbook; moving or renaming it converts it
   again under the new path.
+- PDFs that existed before the addon was installed are converted the first time a page shows
+  them (on `sync`: *Regenerate* in the utility). A PDF replaced on the server outside Statamic
+  (deployment, FTP) keeps its cached metadata: run `php please assets:meta` afterwards, which
+  saves the assets and converts changed PDFs.
 - The text version is extracted automatically and depends on the PDF. Export PDFs as **PDF/UA**
   for full accessibility; the utility flags untagged files.
 - The PDF itself stays a regular public asset. Disabling the download only hides the link.

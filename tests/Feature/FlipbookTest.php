@@ -53,6 +53,17 @@ it('ignores files that are not pdfs', function () {
     Queue::assertNotPushed(GenerateFlipbook::class);
 });
 
+it('converts a pdf replaced on disk once its metadata is regenerated', function () {
+    Queue::fake();
+    $asset = uploadPdf();
+    Storage::disk('uploads')->put('magazine.pdf', (string) file_get_contents(__DIR__.'/../__fixtures__/sample.pdf').'%%');
+
+    $this->artisan('statamic:assets:meta', ['container' => 'uploads'])->assertSuccessful();
+
+    Queue::assertPushed(GenerateFlipbook::class, 2);
+    expect(manager()->isCurrent(Statamic\Facades\Asset::find($asset->id())))->toBeTrue();
+});
+
 it('does not convert again when only metadata changes', function () {
     Queue::fake();
     $asset = uploadPdf();
