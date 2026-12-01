@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Mindtwo\Flipbook\Options;
 use Mindtwo\Flipbook\Poppler;
 use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
@@ -404,11 +406,16 @@ it('stops a run that was superseded while converting', function () {
     {
         public ?Closure $onProgress = null;
 
+        public int $pages = 0;
+
         public function writeStatus(Statamic\Assets\Asset|string $asset, array|Closure $changes, ?string $run = null): bool
         {
-            if (is_array($changes) && isset($changes['total']) && $this->onProgress) {
-                ($this->onProgress)();
-                $this->onProgress = null;
+            if (is_array($changes) && isset($changes['total'])) {
+                $this->pages++;
+                if ($this->onProgress) {
+                    ($this->onProgress)();
+                    $this->onProgress = null;
+                }
             }
 
             return parent::writeStatus($asset, $changes, $run);
@@ -418,7 +425,8 @@ it('stops a run that was superseded while converting', function () {
 
     $outdated->handle($manager);
 
-    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::QUEUED, 'run' => Queue::pushed(GenerateFlipbook::class)->last()->run])
+    expect($manager->pages)->toBe(1)
+        ->and(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::QUEUED, 'run' => Queue::pushed(GenerateFlipbook::class)->last()->run])
         ->and(Storage::disk('public')->directories(manager()->dir($asset)))->toBe([]);
 });
 
@@ -443,6 +451,46 @@ it('raises the time limit for conversions on the sync queue', function () {
     } finally {
         set_time_limit(0);
     }
+});
+
+it('still renders the page when the queue is down', function () {
+    config([
+        'flipbook.queue_connection' => 'flipbooks',
+        'queue.connections.flipbooks' => ['driver' => 'database', 'table' => 'missing_jobs', 'queue' => 'default'],
+    ]);
+
+    expect(fn () => uploadPdf())->toThrow(Exception::class);
+    $asset = Statamic\Facades\Asset::find('uploads::magazine.pdf');
+
+    expect(manager()->status($asset))->toMatchArray(['state' => FlipbookManager::FAILED, 'error' => 'The conversion could not be queued.'])
+        ->and(manager()->isCurrent($asset))->toBeFalse()
+        ->and(renderFlipbook(['src' => $asset->id()]))->toContain('mt-flipbook--placeholder');
+});
+
+it('reports only unexpected conversion errors', function () {
+    $reported = [];
+    app(ExceptionHandler::class)->reportable(function (Throwable $e) use (&$reported): void {
+        $reported[] = $e->getMessage();
+    });
+
+    config(['flipbook.max_pages' => 1]);
+    $asset = uploadPdf();
+
+    expect(manager()->status($asset)['state'])->toBe(FlipbookManager::FAILED)
+        ->and($reported)->toBe([]);
+
+    Queue::fake();
+    manager()->dispatch($asset, force: true);
+    Queue::pushed(GenerateFlipbook::class)->sole()->handle(new class extends FlipbookManager
+    {
+        public function options(): Options
+        {
+            throw new RuntimeException('Broken configuration');
+        }
+    });
+
+    expect($reported)->toBe(['Broken configuration'])
+        ->and(manager()->status($asset)['error'])->toBe('The conversion failed unexpectedly. Details are in the application log.');
 });
 
 it('does not start conversions from the frontend on the sync queue', function () {
@@ -473,10 +521,12 @@ it('lists the flipbooks with their state in the utility', function () {
     manager()->writeStatus($current, ['state' => FlipbookManager::READY, 'pages' => 3]);
     $changed = uploadPdf('catalogue.pdf');
     manager()->writeStatus($changed, ['state' => FlipbookManager::READY, 'version' => 'changed000']);
+    uploadFile('notes.txt', 'Not a PDF');
 
     $flipbooks = collect(app(UtilityController::class)->data()['flipbooks'])->keyBy('name');
 
-    expect($flipbooks['magazine.pdf'])->toMatchArray(['state' => 'ready', 'pages' => 3])
+    expect($flipbooks->keys()->sort()->values()->all())->toBe(['catalogue.pdf', 'magazine.pdf'])
+        ->and($flipbooks['magazine.pdf'])->toMatchArray(['state' => 'ready', 'pages' => 3])
         ->and($flipbooks['catalogue.pdf']['state'])->toBe('outdated');
 
     $this->actingAs(superUser())

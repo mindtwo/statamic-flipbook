@@ -35,14 +35,17 @@ class Flipbook extends Tags
         // Self-healing: never converted (e.g. the PDF existed before the addon), status lost or a
         // conversion abandoned. A file replaced on disk keeps its cached meta, so it is noticed only
         // after `php please assets:meta`. Only with a real queue: on "sync" it would run inside this
-        // visitor's request; uploads in the CP still convert there.
-        if ($this->manager->handles($asset) && $this->manager->runsInBackground() && ! $this->manager->isCurrent($asset)) {
-            $this->manager->dispatch($asset);
+        // visitor's request; uploads in the CP still convert there. A queue that is down is
+        // reported, the visitor still gets the page.
+        $status = $this->manager->status($asset);
+        if ($this->manager->handles($asset) && $this->manager->runsInBackground() && ! $this->manager->isCurrent($asset, $status)) {
+            rescue(fn () => $this->manager->dispatch($asset));
+            $status = $this->manager->status($asset);
         }
 
         $lang = (string) (Site::current()->locale() ?: app()->getLocale());
-        $published = $this->manager->published($asset);
-        $state = $this->manager->status($asset)['state'] ?? null;
+        $published = $this->manager->published($asset, $status);
+        $state = $status['state'] ?? null;
         // The manifest keeps the title of conversion time; title edits do not convert again.
         $title = (string) ($this->params->get('title') ?: $asset->get('title') ?: ($published['manifest']->title ?? null) ?: $asset->filename());
         $download = $this->params->bool('download', true);

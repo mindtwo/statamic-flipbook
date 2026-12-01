@@ -11,6 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\File;
 use Mindtwo\Flipbook\Builder;
+use Mindtwo\Flipbook\Exceptions\ConversionFailed;
 use Mindtwo\Flipbook\Statamic\Events\FlipbookPublished;
 use Mindtwo\Flipbook\Statamic\FlipbookManager;
 use Statamic\Assets\Asset;
@@ -69,14 +70,12 @@ class GenerateFlipbook implements ShouldQueue
                 $tmp.'/out',
                 $title,
                 function (int $done, int $total) use ($manager, $asset): void {
-                    $manager->writeStatus($asset, ['progress' => $done, 'total' => $total], $this->run);
+                    // Replaced or regenerated meanwhile: stop rendering, a newer run owns the status.
+                    if (! $manager->writeStatus($asset, ['progress' => $done, 'total' => $total], $this->run)) {
+                        throw new RunSuperseded;
+                    }
                 },
             );
-
-            // Replaced or regenerated while this run was converting: a newer run owns the status.
-            if (! $manager->expects($asset, $this->version, $this->run)) {
-                return;
-            }
 
             // Upload into a build directory of its own; the active build stays untouched.
             $disk = $manager->disk();
@@ -105,10 +104,19 @@ class GenerateFlipbook implements ShouldQueue
 
                 return;
             }
+        } catch (RunSuperseded) {
+            return;
         } catch (Throwable $e) {
             $manager->disk()->deleteDirectory($target);
-            $this->markFailed($manager, $e);
-            report($e);
+
+            // Expected failures (page limit, unreadable PDF, poppler missing) are shown in the
+            // utility; only unexpected ones go to the error tracker.
+            if ($e instanceof ConversionFailed) {
+                $this->markFailed($manager, $e->getMessage());
+            } else {
+                $this->markFailed($manager, 'The conversion failed unexpectedly. Details are in the application log.');
+                report($e);
+            }
 
             return;
         } finally {
@@ -128,7 +136,7 @@ class GenerateFlipbook implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $manager = app(FlipbookManager::class);
-        $this->markFailed($manager, $exception);
+        $this->markFailed($manager, 'The conversion was aborted.');
 
         File::deleteDirectory($this->tmpDir($manager));
 
@@ -157,11 +165,11 @@ class GenerateFlipbook implements ShouldQueue
     }
 
     /** Only for the current run, and never once this run has published its build. */
-    private function markFailed(FlipbookManager $manager, ?Throwable $exception): void
+    private function markFailed(FlipbookManager $manager, string $error): void
     {
         $manager->writeStatus($this->assetId, fn (array $status): ?array => ($status['state'] ?? null) === FlipbookManager::READY ? null : [
             'state' => FlipbookManager::FAILED,
-            'error' => $exception?->getMessage() ?: 'The conversion was aborted.',
+            'error' => $error,
         ], $this->run);
     }
 }

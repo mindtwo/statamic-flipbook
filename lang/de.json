@@ -5,5 +5,8 @@
     "Title": "Titel",
     "Optional, shown above the flipbook. Empty = title or file name of the asset.": "Optional, wird über dem Flipbook angezeigt. Leer = Titel bzw. Dateiname aus der Mediathek.",
     "Offer PDF download": "PDF-Download anbieten",
-    "Recommended: the download is the accessible alternative to the flipbook.": "Empfohlen: Der Download ist die barrierefreie Alternative zur Blätteransicht."
+    "Recommended: the download is the accessible alternative to the flipbook.": "Empfohlen: Der Download ist die barrierefreie Alternative zur Blätteransicht.",
+    "The conversion was aborted.": "Die Umwandlung wurde abgebrochen.",
+    "The conversion failed unexpectedly. Details are in the application log.": "Die Umwandlung ist unerwartet fehlgeschlagen. Details stehen im Log der Anwendung.",
+    "The conversion could not be queued.": "Die Umwandlung konnte nicht in die Warteschlange gestellt werden."
 }

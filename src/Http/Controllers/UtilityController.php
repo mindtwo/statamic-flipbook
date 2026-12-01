@@ -27,7 +27,7 @@ class UtilityController extends CpController
                 $status = $manager->status($asset);
                 $state = $status['state'] ?? null;
 
-                if ($state === FlipbookManager::READY && ! $manager->isCurrent($asset)) {
+                if ($state === FlipbookManager::READY && ! $manager->isCurrent($asset, $status)) {
                     $state = 'outdated';
                 }
 

@@ -14,7 +14,8 @@ use Mindtwo\Flipbook\Manifest;
 use Mindtwo\Flipbook\Options;
 use Mindtwo\Flipbook\Statamic\Jobs\GenerateFlipbook;
 use Statamic\Assets\Asset;
-use Statamic\Facades\Asset as AssetFacade;
+use Statamic\Facades\AssetContainer;
+use Throwable;
 
 /**
  * Storage and status of the flipbooks.
@@ -139,10 +140,12 @@ class FlipbookManager
      * Has the current file already been queued or converted? A conversion that stopped reporting
      * progress for longer than the job timeout counts as abandoned (worker killed, request timed
      * out) and may be started again.
+     *
+     * @param  array<string, mixed>|null  $status  the stored status, if already read
      */
-    public function isCurrent(Asset $asset): bool
+    public function isCurrent(Asset $asset, ?array $status = null): bool
     {
-        $status = $this->status($asset);
+        $status ??= $this->status($asset);
 
         return ($status['version'] ?? null) === $this->fingerprint($asset) && ! $this->isStale($status);
     }
@@ -205,19 +208,27 @@ class FlipbookManager
             'error' => null,
         ]);
 
-        GenerateFlipbook::dispatch($asset->id(), $version, $run)
-            ->onConnection(config('flipbook.queue_connection'))
-            ->onQueue(config('flipbook.queue'));
+        try {
+            GenerateFlipbook::dispatch($asset->id(), $version, $run)
+                ->onConnection(config('flipbook.queue_connection'))
+                ->onQueue(config('flipbook.queue'));
+        } catch (Throwable $e) {
+            // Queue unreachable: without a job the status must not claim one, the next try queues again.
+            $this->writeStatus($asset, ['state' => self::FAILED, 'version' => null, 'error' => 'The conversion could not be queued.'], $run);
+
+            throw $e;
+        }
     }
 
     /**
      * The active (complete) build for the frontend.
      *
+     * @param  array<string, mixed>|null  $status  the stored status, if already read
      * @return array{url: string, manifest: Manifest}|null
      */
-    public function published(Asset $asset): ?array
+    public function published(Asset $asset, ?array $status = null): ?array
     {
-        $build = $this->status($asset)['active'] ?? null;
+        $build = ($status ?? $this->status($asset))['active'] ?? null;
 
         if (! is_string($build) || $build === '') {
             return null;
@@ -258,8 +269,18 @@ class FlipbookManager
      */
     public function allPdfs(): Collection
     {
-        return AssetFacade::all()
-            ->filter(fn (Asset $asset): bool => $this->handles($asset))
+        $containers = (array) config('flipbook.containers', ['*']);
+        $pdfs = collect();
+
+        // Queries the PDFs of the handled containers instead of loading every asset.
+        foreach (AssetContainer::all() as $container) {
+            if (in_array('*', $containers, true) || in_array($container->handle(), $containers, true)) {
+                $pdfs = $pdfs->merge($container->queryAssets()->whereIn('extension', ['pdf', 'PDF'])->get());
+            }
+        }
+
+        return $pdfs
+            ->filter(fn (mixed $asset): bool => $asset instanceof Asset && $this->handles($asset))
             ->sortByDesc(fn (Asset $asset): int => $asset->lastModified()->getTimestamp())
             ->values();
     }
